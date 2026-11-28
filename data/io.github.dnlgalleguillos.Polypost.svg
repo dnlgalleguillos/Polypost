@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#62a0ea"/>
+      <stop offset="1" stop-color="#1c71d8"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#fondo)"/>
+  <!-- Burbuja grande -->
+  <path d="M28 34h52a8 8 0 0 1 8 8v26a8 8 0 0 1-8 8H50l-14 12V76h-8a8 8 0 0 1-8-8V42a8 8 0 0 1 8-8z"
+        fill="#ffffff"/>
+  <!-- Burbuja pequeña detrás -->
+  <path d="M94 50h6a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8h-4v10l-12-10H66a8 8 0 0 1-6-3h20a14 14 0 0 0 14-14z"
+        fill="#ffffff" opacity="0.7"/>
+  <!-- Líneas de texto -->
+  <rect x="32" y="47" width="44" height="6" rx="3" fill="#1c71d8"/>
+  <rect x="32" y="59" width="30" height="6" rx="3" fill="#1c71d8" opacity="0.6"/>
+</svg>

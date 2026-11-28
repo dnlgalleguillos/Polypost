@@ -1,0 +1,10 @@
+# Secrets: must never be uploaded
+.env
+
+# Virtual environment and Python caches
+.venv/
+__pycache__/
+*.pyc
+
+# Generated texts to copy by hand
+output/

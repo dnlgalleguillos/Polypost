@@ -1,0 +1,80 @@
+# ─────────────────────────────────────────────────────────────
+#  Polypost settings
+#  NO keys or tokens here (those go in the .env file).
+# ─────────────────────────────────────────────────────────────
+
+# Claude model that does the translations.
+model: claude-opus-5-5
+
+# Folder where the texts for the manual networks (VK, X, RedNote, LINE VOOM) are saved.
+output_dir: output
+
+# Each network has:
+#   enabled:   true/false  → whether it's used by default
+#   type:      automatic (posted for you) or manual (only the text is generated)
+#   language:  default language code (en, ru, zh, es...)
+#   limit:     maximum number of characters the network accepts
+#   tone:      style instructions given to Claude
+networks:
+  bluesky:
+    enabled: true
+    type: automatic
+    language: en
+    limit: 300
+    tone: >
+      Friendly and conversational, like a real person talking to their community.
+      Hashtags only if they add something (2 at most).
+
+  telegram:
+    enabled: true
+    type: automatic
+    language: en
+    limit: 4096
+    tone: >
+      Channel announcement: clear and direct. Short paragraphs and the odd emoji
+      are fine if they fit the original.
+
+  mastodon:
+    enabled: true
+    type: automatic
+    language: en
+    limit: 500
+    tone: >
+      FLOSS community: sincere tone, no marketing language. Hashtags in
+      CamelCase for accessibility.
+
+  # VK is manual: copy the text and attach the images by hand. Automatic posting
+  # exists (polypost/networks/vk.py): change type to automatic and add
+  # VK_ACCESS_TOKEN to .env (see the README).
+  vk:
+    enabled: false
+    type: manual
+    language: ru
+    limit: 4000
+    tone: Natural for a Russian-speaking audience on VK, friendly but correct.
+
+  x:
+    enabled: false
+    type: manual
+    language: en
+    limit: 280
+    tone: Short and catchy. 1 or 2 hashtags at most.
+
+  rednote:
+    enabled: false
+    type: manual
+    language: zh
+    limit: 1000
+    tone: >
+      RedNote (小红书) style: friendly, personal, with emojis and # hashtags at the end.
+
+  # LINE has no public API for VOOM posts, so it's manual: copy the text
+  # into VOOM Studio (https://voom-studio.line.biz).
+  line:
+    enabled: false
+    type: manual
+    language: ja
+    limit: 10000
+    tone: >
+      Natural Japanese for a LINE VOOM audience: polite but warm (です/ます),
+      short paragraphs, a few emojis if they fit. Hashtags (#) at the end, 3 at most.

@@ -1,0 +1,198 @@
+"""Polypost's command-line interface."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from polypost.config import LANGUAGES, ConfigError, load_config, load_secrets, secret
+from polypost.images import ImageError, ImageFile, check
+from polypost.networks import MAX_IMAGES, PUBLISHERS, PublishError
+from polypost.output import save_manual_texts
+from polypost.translator import TranslationError, Translator
+
+LINE = "─" * 60
+
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(
+        prog="polypost",
+        description="Write a post once and publish it, translated, to several networks.",
+    )
+    p.add_argument("text", nargs="?", metavar="TEXT",
+                   help="Text of the post (if omitted, you'll be asked for it)")
+    p.add_argument("-f", "--file", metavar="FILE",
+                   help="Read the text of the post from a file")
+    p.add_argument("--language", choices=sorted(LANGUAGES),
+                   help="Force this language on every network (e.g. en)")
+    p.add_argument("--only", metavar="NETWORKS",
+                   help="Only these networks, comma-separated (e.g. bluesky,telegram)")
+    p.add_argument("--no-translate", choices=sorted(LANGUAGES), metavar="LANG",
+                   help="Your post is already in this language: networks in that language "
+                        "use it as is, without calling Claude (e.g. --no-translate en)")
+    p.add_argument("-i", "--image", action="append", default=[], metavar="PATH",
+                   help="Attach an image (repeat for several)")
+    p.add_argument("--dry-run", action="store_true",
+                   help="Translate and show the preview without posting anything")
+    return p.parse_args(argv)
+
+
+def load_images(paths) -> list[ImageFile]:
+    images = []
+    for p in paths:
+        path = Path(p).expanduser().resolve()
+        if not path.exists():
+            raise ConfigError(f"Image not found: {p}")
+        try:
+            check(path)
+        except ImageError as e:
+            raise ConfigError(str(e))
+        images.append(ImageFile(path))
+    return images
+
+
+def check_image_count(networks, images):
+    for network in networks:
+        maximum = MAX_IMAGES.get(network.name, 4)
+        if network.type == "automatic" and len(images) > maximum:
+            raise ConfigError(f"{network.name} allows at most {maximum} images.")
+
+
+def get_text(args) -> str:
+    if args.file:
+        with open(args.file, encoding="utf-8") as f:
+            return f.read().strip()
+    if args.text:
+        return args.text.strip()
+    print("Write your post. When you're done, press Enter and then Ctrl+D:")
+    return sys.stdin.read().strip()
+
+
+def ask(question: str) -> str:
+    """Asks the user something on the keyboard.
+
+    We read from /dev/tty (the terminal) and not from standard input, because if
+    the post was typed in with Ctrl+D, standard input is already closed.
+    """
+    try:
+        with open("/dev/tty", encoding="utf-8") as tty:
+            print(question, end="", flush=True)
+            return tty.readline()
+    except OSError:
+        return input(question)
+
+
+def choose_networks(config, only):
+    if only:
+        names = [n.strip().lower() for n in only.split(",") if n.strip()]
+        unknown = [n for n in names if n not in config.networks]
+        if unknown:
+            raise ConfigError(f"Unknown network(s): {', '.join(unknown)}. "
+                              f"Available: {', '.join(config.networks)}")
+    else:
+        names = [n for n, net in config.networks.items() if net.enabled]
+
+    networks = []
+    for n in names:
+        network = config.networks[n]
+        if network.type == "automatic" and n not in PUBLISHERS:
+            print(f"⚠  {n}: not implemented yet; skipping.")
+            continue
+        networks.append(network)
+    if not networks:
+        raise ConfigError("No network selected.")
+    return networks
+
+
+def show_preview(translations):
+    print(f"\n{LINE}\n PREVIEW\n{LINE}")
+    for network, language, text in translations:
+        label = "manual" if network.type == "manual" else "automatic"
+        warning = "  ⚠ OVER THE LIMIT" if len(text) > network.limit else ""
+        print(f"\n▶ {network.name.upper()}  [{language} · {label} · "
+              f"{len(text)}/{network.limit} characters]{warning}\n")
+        print(text)
+    print(f"\n{LINE}")
+
+
+def save_manual(config, manual, images):
+    path = save_manual_texts(config.output_dir, manual, images)
+    print(f"\n📋 Texts to copy by hand (saved to {path}):")
+    for network, language, text in manual:
+        print(f"\n===== {network.name.upper()} ({language}) =====\n{text}")
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
+    try:
+        config = load_config()
+        load_secrets()
+        networks = choose_networks(config, args.only)
+        needs_translation = any((args.language or n.language) != args.no_translate
+                                for n in networks)
+        if needs_translation:
+            secret("ANTHROPIC_API_KEY")  # check early that it exists
+        images = load_images(args.image)
+        check_image_count(networks, images)
+
+        text = get_text(args)
+        if not text:
+            print("The post is empty; nothing to do.")
+            return 1
+        shortest = min(networks, key=lambda n: n.limit)
+        print(f"Your post: {len(text)} characters (lowest limit: "
+              f"{shortest.name}, {shortest.limit}).")
+        for network in networks:
+            if len(text) > network.limit:
+                print(f"⚠  Over the {network.name} limit ({network.limit}); "
+                      "Claude will try to shorten it.")
+
+        # 1. Translate for each network
+        translator = Translator(config.model) if needs_translation else None
+        translations = []
+        for network in networks:
+            language = args.language or network.language
+            if language == args.no_translate:
+                print(f"{network.name} ({language}): using your text as is, not translated.")
+                translations.append((network, language, text))
+                continue
+            print(f"Translating for {network.name} ({language})…")
+            translations.append((network, language, translator.adapt(text, network, language)))
+    except (ConfigError, TranslationError, OSError) as e:
+        print(f"✖ {e}")
+        return 1
+
+    # 2. Preview and confirmation
+    show_preview(translations)
+    if images:
+        print(f"🖼  {len(images)} image(s): " + ", ".join(i.path.name for i in images))
+    too_long = [n.name for n, _l, t in translations if n.type == "automatic" and len(t) > n.limit]
+    if too_long and not args.dry_run:
+        print(f"✖ The text is over the limit for: {', '.join(too_long)}. "
+              "Shorten the post and try again.")
+        return 1
+    if args.dry_run:
+        print("Dry run: nothing was posted or saved.")
+        return 0
+    answer = ask("Post / save all of this? [y/N]: ").strip().lower()
+    if answer not in ("y", "yes"):
+        print("Cancelled. Nothing was posted.")
+        return 0
+
+    # 3. Post to the automatic networks
+    failures = 0
+    for network, language, text in translations:
+        if network.type != "automatic":
+            continue
+        try:
+            url = PUBLISHERS[network.name](text, language, images)
+            print(f"✔ {network.name}: {url}")
+        except (ConfigError, PublishError) as e:
+            failures += 1
+            print(f"✖ {network.name}: {e}")
+
+    # 4. Save and show the manual ones
+    manual = [t for t in translations if t[0].type == "manual"]
+    if manual:
+        save_manual(config, manual, images)
+
+    return 1 if failures else 0
