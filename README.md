@@ -14,7 +14,7 @@ apps), and it can also be used from the terminal.
 | Mastodon | floss.social/@dnlgalleguillos   | English  | automatic  | ✅ ready        |
 | VK       | vk.com/danielgalleguillos       | Russian  | manual     | ✅ ready        |
 | X        | @dnlgalleguillos                | English  | manual     | ✅ ready        |
-| RedNote  | —                               | Chinese  | manual     | ✅ ready        |
+| RedNote  | [rednote ID 42978834425](https://www.rednote.com/user/profile/6786fce6000000000801c198) | Chinese | manual | ✅ ready |
 | LINE VOOM | @429wlagh                      | Japanese | manual     | ✅ ready        |
 
 ## Screenshots
