@@ -17,6 +17,16 @@ apps), and it can also be used from the terminal.
 | RedNote  | —                               | Chinese  | manual     | ✅ ready        |
 | LINE VOOM | @429wlagh                      | Japanese | manual     | ✅ ready        |
 
+## Screenshots
+
+| Write your post and add images | Choose networks and languages | Preview, post and copy |
+|:---:|:---:|:---:|
+| ![Writing a post with two images and their alt text](docs/screenshots/compose.png) | ![Network switches and language options](docs/screenshots/networks.png) | ![Posted to Mastodon; Russian text for VK and Japanese for LINE VOOM ready to copy](docs/screenshots/results.png) |
+
+On the right: the English networks were posted with the original text, while
+VK (Russian) and LINE VOOM (Japanese) got their translations ready to copy.
+The screenshots were made with demo content: nothing was posted.
+
 ---
 
 ## 1. Installation (Debian + GNOME)
