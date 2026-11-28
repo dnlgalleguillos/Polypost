@@ -394,3 +394,14 @@ why slow tasks run on another thread (`in_background`).
   Billing. Meanwhile, you can use "Don't translate if already in that language".
 - **Claude: "The ANTHROPIC_API_KEY in the .env file is not valid"** → check the
   key at platform.claude.com.
+
+---
+
+## 8. License
+
+Polypost is free software: you can redistribute it and/or modify it under the
+terms of the **GNU General Public License, version 3 or (at your option) any
+later version** (GPL-3.0-or-later). See the [`LICENSE`](LICENSE) file.
+
+In short: anyone can use, study, share and change it, but if they distribute a
+modified version, it has to stay under the GPL with its source code available.
