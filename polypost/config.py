@@ -1,7 +1,7 @@
 """Loading config.yaml (settings) and .env (secrets)."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -42,12 +42,17 @@ class Config:
     model: str
     output_dir: Path
     networks: dict[str, Network]
+    translator: str = "claude"   # translation engine: claude or free
+    fallback: bool = True        # use the free engine if Claude fails
+    keep: list[str] = field(default_factory=list)   # names that are never translated
 
 
 def load_config(path: Path = ROOT / "config.yaml") -> Config:
     if not path.exists():
         raise ConfigError(f"Can't find {path}")
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if data.get("translator", "claude") not in ("claude", "free"):
+        raise ConfigError("translator must be 'claude' or 'free' in config.yaml.")
 
     networks = {}
     for name, n in (data.get("networks") or {}).items():
@@ -71,6 +76,9 @@ def load_config(path: Path = ROOT / "config.yaml") -> Config:
         model=data.get("model", "claude-opus-5-5"),
         output_dir=ROOT / data.get("output_dir", "output"),
         networks=networks,
+        translator=str(data.get("translator", "claude")),
+        fallback=bool(data.get("fallback", True)),
+        keep=[str(w) for w in (data.get("keep") or [])],
     )
 
 

@@ -8,7 +8,7 @@ from polypost.config import LANGUAGES, ConfigError, load_config, load_secrets, s
 from polypost.images import ImageError, ImageFile, check
 from polypost.networks import MAX_IMAGES, PUBLISHERS, PublishError
 from polypost.output import save_manual_texts
-from polypost.translator import TranslationError, Translator
+from polypost.translator import ENGINES, TranslationError, Translator
 
 LINE = "─" * 60
 
@@ -26,6 +26,14 @@ def parse_args(argv):
                    help="Force this language on every network (e.g. en)")
     p.add_argument("--only", metavar="NETWORKS",
                    help="Only these networks, comma-separated (e.g. bluesky,telegram)")
+    p.add_argument("--engine", choices=list(ENGINES),
+                   help="Translation engine: claude (adapts the tone, paid) or free "
+                        "(Google Translate / MyMemory). Default: the one in config.yaml")
+    p.add_argument("--no-fallback", action="store_true",
+                   help="If Claude fails, stop instead of using the free translator")
+    p.add_argument("--source", choices=sorted(LANGUAGES), metavar="LANG",
+                   help="Language your post is written in (needed by the free translator; "
+                        "default: the --no-translate language, or en)")
     p.add_argument("--no-translate", choices=sorted(LANGUAGES), metavar="LANG",
                    help="Your post is already in this language: networks in that language "
                         "use it as is, without calling Claude (e.g. --no-translate en)")
@@ -127,9 +135,14 @@ def main(argv=None) -> int:
         config = load_config()
         load_secrets()
         networks = choose_networks(config, args.only)
-        needs_translation = any((args.language or n.language) != args.no_translate
+        engine = args.engine or config.translator
+        fallback = config.fallback and not args.no_fallback
+        source = args.source or args.no_translate or "en"
+        # Networks in this language use the text as is (always, with the free translator).
+        same_language = source if engine == "free" else args.no_translate
+        needs_translation = any((args.language or n.language) != same_language
                                 for n in networks)
-        if needs_translation:
+        if needs_translation and engine == "claude" and not fallback:
             secret("ANTHROPIC_API_KEY")  # check early that it exists
         images = load_images(args.image)
         check_image_count(networks, images)
@@ -144,19 +157,24 @@ def main(argv=None) -> int:
         for network in networks:
             if len(text) > network.limit:
                 print(f"⚠  Over the {network.name} limit ({network.limit}); "
-                      "Claude will try to shorten it.")
+                      "Claude will try to shorten it (the free translator won't).")
 
         # 1. Translate for each network
-        translator = Translator(config.model) if needs_translation else None
+        translator = (Translator(engine, config.model, fallback, config.keep)
+                      if needs_translation else None)
         translations = []
         for network in networks:
             language = args.language or network.language
-            if language == args.no_translate:
+            if language == same_language:
                 print(f"{network.name} ({language}): using your text as is, not translated.")
                 translations.append((network, language, text))
                 continue
             print(f"Translating for {network.name} ({language})…")
-            translations.append((network, language, translator.adapt(text, network, language)))
+            result = translator.adapt(text, network, language, source)
+            if result.note:
+                print(f"⚠  {result.note}")
+            print(f"   translated with {result.engine}")
+            translations.append((network, language, result.text))
     except (ConfigError, TranslationError, OSError) as e:
         print(f"✖ {e}")
         return 1

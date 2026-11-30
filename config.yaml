@@ -3,6 +3,18 @@
 #  NO keys or tokens here (those go in the .env file).
 # ─────────────────────────────────────────────────────────────
 
+# Translation engine:
+#   claude → adapts the tone to each network and shortens if needed (paid, cents per post)
+#   free   → Google Translate, or MyMemory if Google is busy (free, literal translation)
+translator: claude
+
+# If Claude fails (no credit, no key, offline…), use the free engine instead.
+fallback: true
+
+# Names that are never translated (project names, brands…). Links, @mentions
+# and #hashtags are always kept as they are.
+keep: [Polypost, GNOME, Linux, Debian, FLOSS]
+
 # Claude model that does the translations.
 model: claude-opus-5-5
 

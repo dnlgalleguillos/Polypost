@@ -1,8 +1,9 @@
 # Polypost
 
-Write a post **once** (in Spanish or English) and Polypost translates it with
-Claude into each network's language, adapting the tone to each platform. It
-shows you a preview, asks for confirmation and publishes it.
+Write a post **once** (in Spanish or English) and Polypost translates it into
+each network's language: with **Claude**, which also adapts the tone to each
+platform, or with a **free translator** (Google Translate / MyMemory). It shows
+you a preview, asks for confirmation and publishes it.
 
 It's a **GNOME desktop app** (GTK4 + libadwaita, the same style as GNOME's own
 apps), and it can also be used from the terminal.
@@ -74,6 +75,7 @@ the venv uses the one Debian already installed (`python3-gi`).
 - `python-dotenv` – for reading the `.env` file
 - `PyYAML` – for reading `config.yaml`
 - `Pillow` – for preparing images (shrinking them and removing their metadata)
+- `deep-translator` – for the free translators (Google Translate and MyMemory)
 
 > If you'd rather "activate" the environment: `source .venv/bin/activate`. Then
 > you can type `python` and `pip` on their own. To leave: `deactivate`.
@@ -97,6 +99,9 @@ file**: in Files (Nautilus) or in a file dialog, press **Ctrl+H** to see it.
 Write each value right after the `=`, with no spaces or quotes.
 
 ### 2.1 Claude API key (`ANTHROPIC_API_KEY`)
+
+Optional: you only need it to translate with Claude. The free translator works
+without any key (see [Translation engines](#translation-engines)).
 
 1. Go to <https://platform.claude.com> and sign in.
 2. In **Settings → Billing**, add credit. The API is paid per use and is billed
@@ -253,8 +258,41 @@ Settings that **aren't** secrets go here. For each network:
   asked once to shorten it; if it's still over, the preview warns you.
 - `tone`: style instructions for Claude. Change them as you like.
 
-`model` is the Claude model used for translations and `output_dir` is the folder
-where the manual networks' texts are saved.
+General settings:
+
+- `translator`: the translation engine used by default, `claude` or `free`.
+- `fallback`: `true` to use the free translator automatically when Claude fails
+  (for example, when your Claude API account has no credit).
+- `model`: the Claude model used for translations.
+- `keep`: names that are never translated, like `[Polypost, GNOME, Debian]`.
+  Add your project or brand names here.
+- `output_dir`: the folder where the manual networks' texts are saved.
+
+### Translation engines
+
+| | Claude (`claude`) | Free (`free`) |
+|---|---|---|
+| Cost | a few cents per post | free, no key needed |
+| Adapts the tone to each network (`tone`) | ✅ | ❌ literal translation |
+| Shortens the text if it's over the limit | ✅ | ❌ the preview warns you, and you edit it |
+| Links, @mentions and #hashtags | kept | kept (they're protected before translating) |
+| Where your text goes | Anthropic | Google, or MyMemory |
+
+The free engine is the same idea as the [Dialect](https://apps.gnome.org/Dialect/)
+app: it sends your text to a public translation website through the
+`deep-translator` library. It tries **Google Translate** first. Google sometimes
+blocks programs that use it without its paid API; when that happens, Polypost
+switches to **MyMemory** on its own. MyMemory allows about 5,000 free characters
+per day, which is plenty for a few posts.
+
+Before translating, links, @mentions and #hashtags are swapped for codes like
+`XZQ0`, which translators leave alone, and then put back. That way `#FLOSS`
+stays `#FLOSS` in Russian or Japanese.
+The same happens with the names in `keep` (otherwise a translator may turn
+"Polypost" into "полипост").
+
+**Fallback:** with `fallback: true`, if Claude fails (no credit, missing key,
+no connection…), Polypost uses the free engine and tells you so on each card.
 
 ---
 
@@ -281,16 +319,25 @@ Open **Activities**, search for **Polypost** and open it (or run
      add more than a chosen network accepts, you get a warning.
 3. **Networks**: choose them with the switches. The ones that aren't built yet
    are greyed out ("coming soon"). The starting values come from `config.yaml`.
-4. **Language**: in **Translation language**, leave "Each network's default" or
-   force one for all of them.
-   - **Don't translate if already in that language**: turn it on and set
-     **Language your post is written in**. Networks in that same language use
-     your text as is, **without calling Claude** (it costs nothing). For example:
-     if you write in English, Bluesky, Mastodon and Telegram post your exact text, and
-     only VK, RedNote and LINE VOOM get translated.
+4. **Language**:
+   - **Translate with**: Claude or the free translator (see
+     [Translation engines](#translation-engines)). The starting value comes from
+     `config.yaml`.
+   - **If Claude fails, use the free translator**: only shown with Claude. On
+     by default.
+   - **Translation language**: leave "Each network's default" or force one for
+     all of them.
+   - **Language your post is written in**: the free translator needs it.
+   - **Don't translate if already in that language**: networks in the same
+     language as your post use your text as is, **without calling Claude** (it
+     costs nothing). For example: if you write in English, Bluesky, Mastodon and
+     Telegram post your exact text, and only VK, RedNote and LINE VOOM get
+     translated. With the free translator this always happens.
 5. Click **Translate and preview**. A card appears for each network with the
    translated text and a `characters / limit` counter. If it's over the limit, it
    turns red and tells you by how many characters.
+   - Each card says who translated it (Claude, Google Translate or MyMemory).
+     If Claude failed and the free translator was used, the card explains why.
    - **You can edit any text** before posting. The counter updates as you type.
    - Manual networks (VK, X, RedNote, LINE VOOM) have a **Copy text** button. You attach their
      images by hand; the list is saved next to the text.
@@ -325,6 +372,9 @@ Options:
 | `--only bluesky,telegram`  | Uses only those networks                               |
 | `--language es`            | Forces that language on every network                  |
 | `--image photo.jpg`        | Attaches an image (repeat it for several)              |
+| `--engine free`            | Translates with the free translator instead of Claude  |
+| `--no-fallback`            | If Claude fails, stops instead of using the free translator |
+| `--source es`              | Your post is written in Spanish (the free translator needs it; default `en`) |
 | `--no-translate en`        | Your post is already in English: it isn't translated for English networks |
 | `--help`                   | Shows the help                                         |
 
@@ -352,7 +402,7 @@ polypost/
 ├── gui.py          # the desktop app (GTK4 + libadwaita)
 ├── cli.py          # the terminal version
 ├── config.py       # reads config.yaml and .env
-├── translator.py   # calls Claude to translate/adapt
+├── translator.py   # translates: Claude, or free (Google / MyMemory)
 ├── output.py       # saves the manual networks' texts
 ├── images.py       # shrinks images and removes their metadata
 └── networks/
@@ -401,7 +451,12 @@ why slow tasks run on another thread (`in_background`).
 - **VK: error 15 or 214** → the token doesn't have the `wall`/`photos` rights.
 - **Claude: "Your Claude API account has no credit"** → the API is paid
   separately from Claude.ai: add credit at platform.claude.com → Settings →
-  Billing. Meanwhile, you can use "Don't translate if already in that language".
+  Billing. Meanwhile, use the free translator (with `fallback: true` it's
+  used automatically).
+- **"The free translators didn't work"** → Google may be blocking automatic
+  requests from your connection, and MyMemory may have reached its daily limit
+  (about 5,000 characters). Wait a while (MyMemory resets every day) or use
+  Claude.
 - **Claude: "The ANTHROPIC_API_KEY in the .env file is not valid"** → check the
   key at platform.claude.com.
 

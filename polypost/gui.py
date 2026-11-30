@@ -22,7 +22,7 @@ from polypost.config import ConfigError, load_config, load_secrets, secret  # no
 from polypost.images import EXTENSIONS, ImageError, ImageFile, check  # noqa: E402
 from polypost.networks import MAX_IMAGES, PUBLISHERS, PublishError  # noqa: E402
 from polypost.output import save_manual_texts  # noqa: E402
-from polypost.translator import TranslationError, Translator  # noqa: E402
+from polypost.translator import ENGINES, TranslationError, Translator  # noqa: E402
 
 APP_ID = "io.github.dnlgalleguillos.Polypost"
 MAX_TOTAL_IMAGES = 10
@@ -106,7 +106,8 @@ class ImageThumbnail(Gtk.Box):
 class PreviewCard(Gtk.Box):
     """The preview for one network: editable text, counter and status."""
 
-    def __init__(self, network, language: str, text: str, image_count: int, original=False):
+    def __init__(self, network, language: str, text: str, image_count: int, original=False,
+                 engine: str = "", note: str = ""):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8,
                          margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
         self.network, self.language = network, language
@@ -124,6 +125,8 @@ class PreviewCard(Gtk.Box):
         parts = [LANGUAGE_NAMES.get(language, language)]
         if original:
             parts.append("your original text, not translated")
+        elif engine:
+            parts.append(f"translated with {engine}")
         if network.type == "automatic":
             parts.append("posted automatically")
             if image_count:
@@ -134,6 +137,9 @@ class PreviewCard(Gtk.Box):
                 parts.append("attach the images by hand")
         self.append(Gtk.Label(label=" · ".join(parts), xalign=0, wrap=True,
                               css_classes=["caption", "dim-label"]))
+        if note:   # e.g. Claude failed and the free translator was used
+            self.append(Gtk.Label(label=f"ⓘ {note}", xalign=0, wrap=True,
+                                  css_classes=["caption", "warning"]))
 
         # Translated text: editable, in case you want to tweak it before posting
         self.buffer = Gtk.TextBuffer(text=text)
@@ -252,6 +258,15 @@ class Window(Adw.ApplicationWindow):
         box.append(self.network_group)
 
         options = Adw.PreferencesGroup(title="Language")
+        self.engines = list(ENGINES)                  # claude, free
+        self.engine_combo = Adw.ComboRow(title="Translate with",
+                                         model=Gtk.StringList.new(list(ENGINES.values())))
+        self.engine_combo.connect("notify::selected", self.update_engine)
+        options.add(self.engine_combo)
+        self.fallback = Adw.SwitchRow(title="If Claude fails, use the free translator",
+                                      subtitle="For example, when your Claude API account "
+                                               "has no credit")
+        options.add(self.fallback)
         self.codes = list(LANGUAGE_NAMES)             # es, en, ru, zh...
         self.languages = [None] + self.codes
         self.language_combo = Adw.ComboRow(
@@ -259,7 +274,8 @@ class Window(Adw.ApplicationWindow):
             model=Gtk.StringList.new(["Each network's default"] + list(LANGUAGE_NAMES.values())))
         options.add(self.language_combo)
 
-        # Option to save money: if the post is already in a network's language, it isn't translated.
+        # The free translators need to know the post's language. It's also used by the
+        # option to save money: if the post is already in a network's language, it isn't translated.
         self.post_language_combo = Adw.ComboRow(
             title="Language your post is written in",
             model=Gtk.StringList.new(list(LANGUAGE_NAMES.values())))
@@ -267,8 +283,8 @@ class Window(Adw.ApplicationWindow):
         self.post_language_combo.connect("notify::selected", self.update_no_translate)
         self.no_translate = Adw.SwitchRow(title="Don't translate if already in that language")
         self.no_translate.connect("notify::active", self.update_no_translate)
-        options.add(self.no_translate)
         options.add(self.post_language_combo)
+        options.add(self.no_translate)
         box.append(options)
 
         self.translate_button = Gtk.Button(label="Translate and preview",
@@ -321,10 +337,14 @@ class Window(Adw.ApplicationWindow):
                 self.switches[name] = row
             self.network_group.add(row)
 
-        try:
-            secret("ANTHROPIC_API_KEY")
-        except ConfigError as e:
-            self.show_banner(str(e))
+        self.engine_combo.set_selected(self.engines.index(self.config.translator))
+        self.fallback.set_active(self.config.fallback)
+        self.update_engine()
+        if self.config.translator == "claude" and not self.config.fallback:
+            try:
+                secret("ANTHROPIC_API_KEY")
+            except ConfigError as e:
+                self.show_banner(str(e))
 
     # ── Interface helpers ──────────────────────────────────────
     def show_banner(self, text):
@@ -372,7 +392,8 @@ class Window(Adw.ApplicationWindow):
             if over:
                 detail = ", ".join(f"{network_name(net.name)} ({net.limit})" for net in over)
                 warnings.append(f"Your text is over the limit for {detail}. Claude will try to "
-                                "shorten it when translating; check the preview.")
+                                "shorten it when translating (the free translator won't); "
+                                "check the preview.")
         else:
             self.post_counter.set_label(f"{n} characters")
             over = []
@@ -449,17 +470,32 @@ class Window(Adw.ApplicationWindow):
         self.update_warnings()
 
     # ── "Don't translate" option ───────────────────────────────
+    def source_language(self):
+        """The language the post is written in."""
+        return self.codes[self.post_language_combo.get_selected()]
+
     def post_language(self):
         """The post's language if the "don't translate" option is on; otherwise None."""
         if not self.no_translate.get_active():
             return None
-        return self.codes[self.post_language_combo.get_selected()]
+        return self.source_language()
+
+    def engine(self):
+        return self.engines[self.engine_combo.get_selected()]
+
+    def update_engine(self, *_):
+        self.fallback.set_visible(self.engine() == "claude")
+        self.update_no_translate()
 
     def update_no_translate(self, *_):
-        active = self.no_translate.get_active()
-        self.post_language_combo.set_sensitive(active)
-        if active:
-            name = LANGUAGE_NAMES[self.codes[self.post_language_combo.get_selected()]]
+        name = LANGUAGE_NAMES[self.source_language()]
+        free = self.engine() == "free"
+        # The free translators never "translate" a text into its own language.
+        self.no_translate.set_sensitive(not free)
+        if free:
+            self.no_translate.set_subtitle(f"With the free translator, networks in {name} "
+                                           "always use your text as is")
+        elif self.no_translate.get_active():
             self.no_translate.set_subtitle(f"Networks in {name} will use your text as is, "
                                            "without calling Claude (free)")
         else:
@@ -470,7 +506,9 @@ class Window(Adw.ApplicationWindow):
         text = self.post_text()
         networks = self.chosen_networks()
         forced_language = self.languages[self.language_combo.get_selected()]
-        post_language = self.post_language()
+        engine, fallback, source = self.engine(), self.fallback.get_active(), self.source_language()
+        # Networks in this language use the text as is (always, with the free translator).
+        post_language = source if engine == "free" else self.post_language()
         if not text:
             self.show_toast("Write your post first")
             return
@@ -485,23 +523,25 @@ class Window(Adw.ApplicationWindow):
             plan.append((network, language, language != post_language))
 
         needs_translation = any(t for _n, _l, t in plan)
-        if needs_translation:
+        if needs_translation and engine == "claude" and not fallback:
             try:
                 secret("ANTHROPIC_API_KEY")
             except ConfigError as e:
                 self.show_error("Claude API key missing", e)
                 return
 
-        model = self.config.model
+        model, keep = self.config.model, self.config.keep
 
         def work():
-            translator = Translator(model) if needs_translation else None
+            translator = (Translator(engine, model, fallback, keep)
+                          if needs_translation else None)
 
             def one(step):
                 network, language, translate = step
                 if not translate:
-                    return (network, language, text, True)   # your text as is
-                return (network, language, translator.adapt(text, network, language), False)
+                    return (network, language, text, True, "", "")   # your text as is
+                result = translator.adapt(text, network, language, source)
+                return (network, language, result.text, False, result.engine, result.note)
 
             # We translate every network at once, so we don't wait for one after another.
             with ThreadPoolExecutor(max_workers=len(plan)) as pool:
@@ -520,10 +560,13 @@ class Window(Adw.ApplicationWindow):
         while (child := self.card_list.get_first_child()):
             self.card_list.remove(child)
         self.cards = []
-        for network, language, text, original in translations:
-            card = PreviewCard(network, language, text, len(self.thumbnails), original)
+        for network, language, text, original, engine, note in translations:
+            card = PreviewCard(network, language, text, len(self.thumbnails), original,
+                               engine, note)
             self.card_list.append(Gtk.Frame(child=card, css_classes=["view"]))
             self.cards.append(card)
+        if any(t[5] for t in translations):
+            self.show_toast("Claude didn't work, so the free translator was used")
 
         any_automatic = any(c.network.type == "automatic" for c in self.cards)
         self.post_button.set_label("Post" if any_automatic else "Save texts")
