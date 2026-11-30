@@ -39,7 +39,6 @@ cat > "$APPS/$APP_ID.desktop" <<EOF
 Type=Application
 Name=Polypost
 Comment=Post to several social networks in several languages
-Comment[es]=Publica en varias redes sociales en varios idiomas
 Exec="$DIR/polypost-gui.sh"
 Icon=$APP_ID
 Terminal=false

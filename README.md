@@ -296,16 +296,11 @@ no connection…), Polypost uses the free engine and tells you so on each card.
 
 ### Interface language
 
-The app's own texts (buttons, labels, messages) come in **English** and
-**Spanish**. Polypost follows your system's language. To choose one yourself,
-add this line to `.env`:
-
-```
-POLYPOST_LANGUAGE=es      # es = Spanish, en = English, auto = your system's
-```
-
-and open Polypost again. This only changes the interface; the languages your
-posts are translated into are set per network above.
+The app's own texts (buttons, labels, messages) are in **English**. The code is
+ready for translations of the interface (see "Translating the interface" in
+section 6), but none are included, so Polypost is in English on every system.
+This is separate from the languages your posts are translated into, which are
+set per network above.
 
 ---
 
@@ -425,8 +420,7 @@ polypost/
     ├── telegram.py # sends text, a photo or an album to the channel with the bot
     └── vk.py       # uploads photos and posts on your wall
 po/
-├── polypost.pot    # template with every interface text (generated)
-└── es.po           # Spanish translations
+└── polypost.pot    # template with every interface text (generated)
 tools/i18n.py       # extract / update / compile the translations
 locale/             # compiled translations (.mo), created by install.sh
 ```
@@ -453,12 +447,13 @@ row.set_title(_("Translate with"))
 
 At startup, `polypost/i18n.py` looks for that text in
 `locale/<language>/LC_MESSAGES/polypost.mo` and shows the translation, or the
-English original if there's none. The `.mo` files are compiled from the `.po`
-files in `po/`, which are plain text:
+English original if there's none (today there are no translations, so it's
+always English). The `.mo` files are compiled from the `.po` files in `po/`,
+which are plain text:
 
 ```
 msgid "Translate with"
-msgstr "Traducir con"
+msgstr "Traduire avec"
 ```
 
 You don't need GNU gettext installed; `tools/i18n.py` does its job:
@@ -471,7 +466,8 @@ You don't need GNU gettext installed; `tools/i18n.py` does its job:
 To **add a language**, for example Portuguese: `cp po/polypost.pot po/pt.po`,
 fill in the `msgstr` lines (in a text editor, **Poedit** or GNOME's
 **Translation Editor**, both in Debian), set `Language: pt` in its header and
-run `compile`. Keep the `{names}` in braces exactly as they are: `compile`
+run `compile`. To see it, add `POLYPOST_LANGUAGE=pt` to `.env` (or use a
+system in that language). Keep the `{names}` in braces exactly as they are: `compile`
 skips any translation where they don't match.
 
 ---
