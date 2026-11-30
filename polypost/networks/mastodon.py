@@ -18,6 +18,7 @@ import uuid
 
 import requests
 
+from polypost.i18n import _
 from polypost.config import secret
 from polypost.images import ImageError, prepare
 from polypost.networks.errors import PublishError
@@ -52,25 +53,28 @@ def _upload_image(server: str, headers: dict, image) -> str:
                       files={"file": (f"image.{extension}", p.data, p.mime)},
                       data={"description": image.alt}, timeout=90)
     if r.status_code not in (200, 202):
-        raise PublishError(f"Mastodon didn't accept the image {image.path.name}: {_error(r)}")
+        raise PublishError(_("Mastodon didn't accept the image {name}: {reason}").format(
+            name=image.path.name, reason=_error(r)))
     media = r.json()
 
     # 202 = still processing. We check every second until it has a URL.
     deadline = time.monotonic() + MEDIA_WAIT_SECONDS
     while media.get("url") is None:
         if time.monotonic() > deadline:
-            raise PublishError(f"Mastodon took too long to process {image.path.name}.")
+            raise PublishError(_("Mastodon took too long to process {name}.").format(
+                name=image.path.name))
         time.sleep(1)
         r = requests.get(f"{server}/api/v1/media/{media['id']}", headers=headers, timeout=30)
         if r.status_code not in (200, 206):
-            raise PublishError(f"Mastodon couldn't process {image.path.name}: {_error(r)}")
+            raise PublishError(_("Mastodon couldn't process {name}: {reason}").format(
+                name=image.path.name, reason=_error(r)))
         media = r.json()
     return media["id"]
 
 
 def publish(text: str, language: str, images=()) -> str:
     if len(images) > MAX_IMAGES:
-        raise PublishError(f"Mastodon allows at most {MAX_IMAGES} images.")
+        raise PublishError(_("Mastodon allows at most {n} images.").format(n=MAX_IMAGES))
     server = _server()
     headers = {"Authorization": f"Bearer {secret('MASTODON_ACCESS_TOKEN')}"}
 
@@ -87,9 +91,10 @@ def publish(text: str, language: str, images=()) -> str:
             timeout=30,
         )
     except requests.RequestException:
-        raise PublishError("Couldn't connect to Mastodon.")
+        raise PublishError(_("Couldn't connect to Mastodon."))
     if r.status_code == 401:
-        raise PublishError("Mastodon didn't accept the access token (check MASTODON_ACCESS_TOKEN).")
+        raise PublishError(_("Mastodon didn't accept the access token "
+                             "(check MASTODON_ACCESS_TOKEN)."))
     if r.status_code != 200:
-        raise PublishError(f"Mastodon rejected the post: {_error(r)}")
+        raise PublishError(_("Mastodon rejected the post: {reason}").format(reason=_error(r)))
     return r.json()["url"]

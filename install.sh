@@ -28,6 +28,9 @@ echo "→ Setting up the virtual environment…"
 python3 -m venv --system-site-packages "$DIR/.venv"
 "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
 
+echo "→ Compiling the interface translations…"
+"$DIR/.venv/bin/python" "$DIR/tools/i18n.py" compile >/dev/null
+
 echo "→ Adding Polypost to the GNOME menu…"
 mkdir -p "$APPS" "$ICONS"
 cp "$DIR/data/$APP_ID.svg" "$ICONS/"
@@ -36,6 +39,7 @@ cat > "$APPS/$APP_ID.desktop" <<EOF
 Type=Application
 Name=Polypost
 Comment=Post to several social networks in several languages
+Comment[es]=Publica en varias redes sociales en varios idiomas
 Exec="$DIR/polypost-gui.sh"
 Icon=$APP_ID
 Terminal=false

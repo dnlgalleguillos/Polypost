@@ -17,6 +17,7 @@ The README explains how to get it. VK doesn't support alt text on photos.
 
 import requests
 
+from polypost.i18n import N_, _
 from polypost.config import secret
 from polypost.images import ImageError, prepare
 from polypost.networks.errors import PublishError
@@ -28,11 +29,13 @@ MAX_IMAGE_BYTES = 10_000_000
 
 # VK error codes that deserve a clearer explanation.
 FRIENDLY_ERRORS = {
-    5: "VK didn't accept the access token: it's wrong or expired. Get a new one (see the README).",
-    15: "The VK token doesn't have permission for this. It needs the \"wall\" and \"photos\" rights.",
-    214: "VK doesn't allow posting on that wall.",
-    1051: "This kind of VK token (VK ID, starting with vk2.) can't post. "
-          "You need a classic user token (see the README).",
+    5: N_("VK didn't accept the access token: it's wrong or expired. "
+          "Get a new one (see the README)."),
+    15: N_("The VK token doesn't have permission for this. "
+           "It needs the \"wall\" and \"photos\" rights."),
+    214: N_("VK doesn't allow posting on that wall."),
+    1051: N_("This kind of VK token (VK ID, starting with vk2.) can't post. "
+             "You need a classic user token (see the README)."),
 }
 
 
@@ -43,11 +46,13 @@ def _call(token: str, method: str, **params):
                           data={**params, "access_token": token, "v": VERSION}, timeout=60)
         data = r.json()
     except (requests.RequestException, ValueError):
-        raise PublishError("Couldn't connect to VK.")
+        raise PublishError(_("Couldn't connect to VK."))
     if "error" in data:
         code = data["error"].get("error_code")
-        raise PublishError(FRIENDLY_ERRORS.get(
-            code, f"VK rejected the request ({method}, error {code}): {data['error'].get('error_msg')}"))
+        if code in FRIENDLY_ERRORS:
+            raise PublishError(_(FRIENDLY_ERRORS[code]))
+        raise PublishError(_("VK rejected the request ({method}, error {code}): {reason}").format(
+            method=method, code=code, reason=data["error"].get("error_msg")))
     return data["response"]
 
 
@@ -64,9 +69,10 @@ def _upload_image(token: str, image) -> str:
                           timeout=90)
         uploaded = r.json()
     except (requests.RequestException, ValueError):
-        raise PublishError(f"The connection dropped while uploading {image.path.name} to VK.")
+        raise PublishError(_("The connection dropped while uploading {name} to VK.").format(
+            name=image.path.name))
     if not uploaded.get("photo") or uploaded["photo"] == "[]":
-        raise PublishError(f"VK didn't accept the image {image.path.name}.")
+        raise PublishError(_("VK didn't accept the image {name}.").format(name=image.path.name))
     saved = _call(token, "photos.saveWallPhoto", server=uploaded["server"],
                   photo=uploaded["photo"], hash=uploaded["hash"])[0]
     return f"photo{saved['owner_id']}_{saved['id']}"
@@ -74,7 +80,7 @@ def _upload_image(token: str, image) -> str:
 
 def publish(text: str, language: str, images=()) -> str:
     if len(images) > MAX_IMAGES:
-        raise PublishError(f"VK allows at most {MAX_IMAGES} images per post.")
+        raise PublishError(_("VK allows at most {n} images per post.").format(n=MAX_IMAGES))
     token = secret("VK_ACCESS_TOKEN")
 
     owner_id = _call(token, "users.get")[0]["id"]

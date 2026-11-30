@@ -13,6 +13,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from polypost.i18n import _
+
 EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 
 
@@ -40,7 +42,8 @@ def check(path: Path) -> None:
         with Image.open(path) as img:
             img.verify()
     except Exception:
-        raise ImageError(f"{path.name} is not a valid image (JPG, PNG, WebP or GIF).")
+        raise ImageError(_("{name} is not a valid image (JPG, PNG, WebP or GIF).").format(
+            name=path.name))
 
 
 def prepare(path: Path, max_bytes: int, max_side: int = 2000) -> PreparedImage:
@@ -50,7 +53,7 @@ def prepare(path: Path, max_bytes: int, max_side: int = 2000) -> PreparedImage:
         img.seek(0)                      # for an animated GIF, the first frame
         img = ImageOps.exif_transpose(img)
     except Exception:
-        raise ImageError(f"Couldn't open {Path(path).name}.")
+        raise ImageError(_("Couldn't open {name}.").format(name=Path(path).name))
 
     transparent = img.mode in ("RGBA", "LA") or "transparency" in img.info
     side = max_side
@@ -76,4 +79,4 @@ def prepare(path: Path, max_bytes: int, max_side: int = 2000) -> PreparedImage:
                 return PreparedImage(buf.getvalue(), "image/jpeg", *rgb.size)
         side = int(side * 0.75)
 
-    raise ImageError(f"Couldn't shrink {Path(path).name} enough.")
+    raise ImageError(_("Couldn't shrink {name} enough.").format(name=Path(path).name))

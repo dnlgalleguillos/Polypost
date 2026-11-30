@@ -13,6 +13,7 @@ import json
 
 import requests
 
+from polypost.i18n import _
 from polypost.config import secret
 from polypost.images import ImageError, prepare
 from polypost.networks.errors import PublishError
@@ -28,9 +29,10 @@ def _call(token: str, method: str, **kwargs) -> dict:
         data = r.json()
     except (requests.RequestException, ValueError):
         # We don't show the original exception: its text would include the URL with the token.
-        raise PublishError("Couldn't connect to Telegram.")
+        raise PublishError(_("Couldn't connect to Telegram."))
     if not data.get("ok"):
-        raise PublishError(f"Telegram rejected the message: {data.get('description')}")
+        raise PublishError(_("Telegram rejected the message: {reason}").format(
+            reason=data.get("description")))
     return data["result"]
 
 
@@ -43,7 +45,7 @@ def _link(message: dict) -> str:
 
 def publish(text: str, language: str, images=()) -> str:
     if len(images) > MAX_IMAGES:
-        raise PublishError(f"Telegram allows at most {MAX_IMAGES} images per album.")
+        raise PublishError(_("Telegram allows at most {n} images per album.").format(n=MAX_IMAGES))
     token = secret("TELEGRAM_BOT_TOKEN")
     channel = secret("TELEGRAM_CHAT_ID")
 

@@ -23,11 +23,12 @@ import anthropic
 from deep_translator import GoogleTranslator, MyMemoryTranslator
 from deep_translator.exceptions import BaseError as DeepTranslatorError
 
+from polypost.i18n import N_, _
 from polypost.config import LANGUAGES, Network
 
 ENGINES = {
-    "claude": "Claude (paid)",
-    "free": "Free (Google / MyMemory)",
+    "claude": N_("Claude (paid)"),          # shown with _() in the app
+    "free": N_("Free"),                     # Google Translate, or MyMemory
 }
 
 INSTRUCTIONS = """You adapt social media posts for one specific platform and language.
@@ -63,7 +64,7 @@ class ClaudeTranslator:
             # Anthropic() reads the key from the ANTHROPIC_API_KEY variable (which comes from .env).
             self.client = anthropic.Anthropic()
         except anthropic.AnthropicError:
-            raise TranslationError("ANTHROPIC_API_KEY is missing from the .env file.")
+            raise TranslationError(_("ANTHROPIC_API_KEY is missing from the .env file."))
         self.model = model
 
     def _ask(self, messages: list, system: str) -> str:
@@ -82,24 +83,25 @@ class ClaudeTranslator:
             )
         except anthropic.BadRequestError as e:
             if "credit balance" in str(e.message).lower():
-                raise TranslationError(
+                raise TranslationError(_(
                     "Your Claude API account has no credit. Add credit at "
-                    "platform.claude.com → Settings → Billing, or use the free translator.")
-            raise TranslationError(f"Claude rejected the request: {e.message}")
+                    "platform.claude.com → Settings → Billing, or use the free translator."))
+            raise TranslationError(_("Claude rejected the request: {reason}").format(reason=e.message))
         except anthropic.AuthenticationError:
-            raise TranslationError("The ANTHROPIC_API_KEY in the .env file is not valid.")
+            raise TranslationError(_("The ANTHROPIC_API_KEY in the .env file is not valid."))
         except anthropic.RateLimitError:
-            raise TranslationError("Too many requests to Claude; wait a minute and try again.")
+            raise TranslationError(_("Too many requests to Claude; wait a minute and try again."))
         except anthropic.APIConnectionError:
-            raise TranslationError("Can't reach the Claude API. Are you online?")
+            raise TranslationError(_("Can't reach the Claude API. Are you online?"))
         except anthropic.APIStatusError as e:
-            raise TranslationError(f"Claude API error ({e.status_code}): {e.message}")
+            raise TranslationError(_("Claude API error ({code}): {reason}").format(
+                code=e.status_code, reason=e.message))
 
         if response.stop_reason == "refusal":
-            raise TranslationError("Claude declined to translate this text.")
+            raise TranslationError(_("Claude declined to translate this text."))
         text = "".join(b.text for b in response.content if b.type == "text").strip()
         if not text:
-            raise TranslationError("Claude returned an empty response.")
+            raise TranslationError(_("Claude returned an empty response."))
         return text
 
     def adapt(self, text: str, network: Network, language: str, source: str,
@@ -221,7 +223,7 @@ class FreeTranslator:
                 errors.append(f"{name}: {getattr(e, 'message', None) or e}")
             except Exception as e:   # these libraries can fail in odd ways (pages change)
                 errors.append(f"{name}: {type(e).__name__}")
-        raise TranslationError("The free translators didn't work. " + " · ".join(errors))
+        raise TranslationError(_("The free translators didn't work.") + " " + " · ".join(errors))
 
 
 # ── What the app and the terminal use ──────────────────────────
@@ -232,8 +234,9 @@ class Translator:
     def __init__(self, engine: str = "claude", model: str = "claude-opus-5-5",
                  fallback: bool = True, keep=()):
         if engine not in ENGINES:
-            raise TranslationError(f"Unknown translation engine '{engine}'. "
-                                   f"Use one of: {', '.join(ENGINES)}")
+            raise TranslationError(_("Unknown translation engine '{engine}'. "
+                                     "Use one of: {engines}").format(
+                engine=engine, engines=", ".join(ENGINES)))
         self.engine, self.model, self.fallback = engine, model, fallback
         self.keep = list(keep)         # names that are never translated (config.yaml: keep)
         self.free = FreeTranslator()
@@ -261,7 +264,9 @@ class Translator:
                 self._claude_error = self._claude_error or str(e)
             reason = str(e).split(". ")[0].rstrip(".")   # first sentence is enough here
             if language == source:
-                return Translation(text, "", f"Claude failed ({reason}): your text is used as is")
+                return Translation(text, "", _("Claude failed ({reason}): your text is used as is")
+                                   .format(reason=reason))
             result = self.free.adapt(text, network, language, source, self.keep)
-            result.note = f"Claude failed ({reason}): translated with the free translator"
+            result.note = _("Claude failed ({reason}): translated with the free translator").format(
+                reason=reason)
             return result

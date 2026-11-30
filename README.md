@@ -294,6 +294,19 @@ The same happens with the names in `keep` (otherwise a translator may turn
 **Fallback:** with `fallback: true`, if Claude fails (no credit, missing key,
 no connection…), Polypost uses the free engine and tells you so on each card.
 
+### Interface language
+
+The app's own texts (buttons, labels, messages) come in **English** and
+**Spanish**. Polypost follows your system's language. To choose one yourself,
+add this line to `.env`:
+
+```
+POLYPOST_LANGUAGE=es      # es = Spanish, en = English, auto = your system's
+```
+
+and open Polypost again. This only changes the interface; the languages your
+posts are translated into are set per network above.
+
 ---
 
 ## 4. Using the app
@@ -405,11 +418,17 @@ polypost/
 ├── translator.py   # translates: Claude, or free (Google / MyMemory)
 ├── output.py       # saves the manual networks' texts
 ├── images.py       # shrinks images and removes their metadata
+├── i18n.py         # translates the interface itself (gettext)
 └── networks/
     ├── bluesky.py  # logs in, uploads images and creates the post
     ├── mastodon.py # uploads images (with alt) and creates the status
     ├── telegram.py # sends text, a photo or an album to the channel with the bot
     └── vk.py       # uploads photos and posts on your wall
+po/
+├── polypost.pot    # template with every interface text (generated)
+└── es.po           # Spanish translations
+tools/i18n.py       # extract / update / compile the translations
+locale/             # compiled translations (.mo), created by install.sh
 ```
 
 The app and the terminal share everything else (translator, networks,
@@ -421,6 +440,39 @@ It will then show up in both the app and the terminal.
 There's one important idea in `gui.py`: the window is drawn on a single thread.
 If that thread sat waiting for Claude or Bluesky, the window would freeze. That's
 why slow tasks run on another thread (`in_background`).
+
+### Translating the interface (gettext)
+
+Every text you see in the app or the terminal is written in English in the
+code, wrapped in `_()` (or `ngettext()` when it has a number, so each language
+can use its own plurals):
+
+```python
+row.set_title(_("Translate with"))
+```
+
+At startup, `polypost/i18n.py` looks for that text in
+`locale/<language>/LC_MESSAGES/polypost.mo` and shows the translation, or the
+English original if there's none. The `.mo` files are compiled from the `.po`
+files in `po/`, which are plain text:
+
+```
+msgid "Translate with"
+msgstr "Traducir con"
+```
+
+You don't need GNU gettext installed; `tools/i18n.py` does its job:
+
+| Command | What it does |
+|---|---|
+| `python3 tools/i18n.py update` | After changing texts in the code: updates `po/polypost.pot` and adds the new texts to every `.po` (keeps the translations already done) |
+| `python3 tools/i18n.py compile` | Turns every `.po` into a `.mo` (run it after editing a `.po`) |
+
+To **add a language**, for example Portuguese: `cp po/polypost.pot po/pt.po`,
+fill in the `msgstr` lines (in a text editor, **Poedit** or GNOME's
+**Translation Editor**, both in Debian), set `Language: pt` in its header and
+run `compile`. Keep the `{names}` in braces exactly as they are: `compile`
+skips any translation where they don't match.
 
 ---
 

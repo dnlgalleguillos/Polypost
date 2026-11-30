@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 
 import requests
 
+from polypost.i18n import _
 from polypost.config import secret
 from polypost.images import ImageError, prepare
 from polypost.networks.errors import PublishError
@@ -64,7 +65,8 @@ def _upload_images(session: dict, images) -> dict:
                           headers={**headers, "Content-Type": p.mime},
                           data=p.data, timeout=60)
         if r.status_code != 200:
-            raise PublishError(f"Bluesky didn't accept the image {image.path.name}: {r.text}")
+            raise PublishError(_("Bluesky didn't accept the image {name}: {reason}").format(
+                name=image.path.name, reason=r.text))
         items.append({
             "alt": image.alt,
             "image": r.json()["blob"],
@@ -75,7 +77,7 @@ def _upload_images(session: dict, images) -> dict:
 
 def publish(text: str, language: str, images=()) -> str:
     if len(images) > MAX_IMAGES:
-        raise PublishError(f"Bluesky allows at most {MAX_IMAGES} images.")
+        raise PublishError(_("Bluesky allows at most {n} images.").format(n=MAX_IMAGES))
     handle = secret("BLUESKY_HANDLE").lstrip("@")
     password = secret("BLUESKY_APP_PASSWORD")
 
@@ -84,16 +86,16 @@ def publish(text: str, language: str, images=()) -> str:
         r = requests.post(f"{SERVER}/com.atproto.server.createSession",
                           json={"identifier": handle, "password": password}, timeout=30)
     except requests.RequestException:
-        raise PublishError("Couldn't connect to Bluesky.")
+        raise PublishError(_("Couldn't connect to Bluesky."))
     if r.status_code != 200:
-        raise PublishError(f"Bluesky didn't accept the login: {r.text}")
+        raise PublishError(_("Bluesky didn't accept the login: {reason}").format(reason=r.text))
     session = r.json()
 
     # 2. Upload the images (if any)
     try:
         embed = _upload_images(session, images) if images else None
     except requests.RequestException:
-        raise PublishError("The connection dropped while uploading images to Bluesky.")
+        raise PublishError(_("The connection dropped while uploading images to Bluesky."))
 
     # 3. Create the post
     record = {
@@ -116,9 +118,9 @@ def publish(text: str, language: str, images=()) -> str:
             timeout=30,
         )
     except requests.RequestException:
-        raise PublishError("The connection to Bluesky dropped while posting.")
+        raise PublishError(_("The connection to Bluesky dropped while posting."))
     if r.status_code != 200:
-        raise PublishError(f"Bluesky rejected the post: {r.text}")
+        raise PublishError(_("Bluesky rejected the post: {reason}").format(reason=r.text))
 
     # The response has a "uri" like at://did/app.bsky.feed.post/ID; we build the web link.
     post_id = r.json()["uri"].rsplit("/", 1)[-1]

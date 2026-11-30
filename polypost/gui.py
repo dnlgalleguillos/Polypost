@@ -19,6 +19,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from polypost.config import ConfigError, load_config, load_secrets, secret  # noqa: E402
+from polypost.i18n import N_, _, ngettext  # noqa: E402
 from polypost.images import EXTENSIONS, ImageError, ImageFile, check  # noqa: E402
 from polypost.networks import MAX_IMAGES, PUBLISHERS, PublishError  # noqa: E402
 from polypost.output import save_manual_texts  # noqa: E402
@@ -30,9 +31,10 @@ MAX_TOTAL_IMAGES = 10
 NETWORK_NAMES = {"bluesky": "Bluesky", "telegram": "Telegram", "mastodon": "Mastodon",
                  "vk": "VK", "x": "X", "rednote": "RedNote",
                  "line": "LINE VOOM"}
-LANGUAGE_NAMES = {"es": "Spanish", "en": "English", "ru": "Russian", "zh": "Simplified Chinese",
-                  "pt": "Portuguese", "fr": "French", "de": "German",
-                  "ja": "Japanese"}
+# N_() marks them for translation; language_name() shows them in your language.
+LANGUAGE_NAMES = {"es": N_("Spanish"), "en": N_("English"), "ru": N_("Russian"),
+                  "zh": N_("Simplified Chinese"), "pt": N_("Portuguese"), "fr": N_("French"),
+                  "de": N_("German"), "ja": N_("Japanese")}
 
 
 def in_background(work, on_done):
@@ -54,9 +56,18 @@ def network_name(name: str) -> str:
     return NETWORK_NAMES.get(name, name)
 
 
-def plural(n: int, word: str) -> str:
-    """plural(1, "image") -> "1 image";  plural(3, "image") -> "3 images"."""
-    return f"{n} {word}" + ("" if n == 1 else "s")
+def language_name(code: str) -> str:
+    return _(LANGUAGE_NAMES[code]) if code in LANGUAGE_NAMES else code
+
+
+def image_count_text(n: int) -> str:
+    return ngettext("{n} image", "{n} images", n).format(n=n)
+
+
+def max_images_text(network) -> str:
+    """"Bluesky (max. 4)" """
+    return _("{network} (max. {n})").format(network=network_name(network.name),
+                                            n=MAX_IMAGES[network.name])
 
 
 def thumbnail(path: Path, side: int = 280) -> Gdk.Texture:
@@ -86,7 +97,7 @@ class ImageThumbnail(Gtk.Box):
         picture.set_overflow(Gtk.Overflow.HIDDEN)
         picture.add_css_class("card")
 
-        remove = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Remove image",
+        remove = Gtk.Button(icon_name="window-close-symbolic", tooltip_text=_("Remove image"),
                             halign=Gtk.Align.END, valign=Gtk.Align.START,
                             margin_top=6, margin_end=6, css_classes=["circular", "osd"])
         remove.connect("clicked", lambda _b: on_remove(self))
@@ -94,9 +105,9 @@ class ImageThumbnail(Gtk.Box):
         overlay.add_overlay(remove)
         self.append(overlay)
 
-        self.alt = Gtk.Entry(placeholder_text="Description (alt)", max_width_chars=14,
-                             tooltip_text="Alt text: describe the image for people "
-                                          "who use a screen reader")
+        self.alt = Gtk.Entry(placeholder_text=_("Description (alt)"), max_width_chars=14,
+                             tooltip_text=_("Alt text: describe the image for people "
+                                            "who use a screen reader"))
         self.append(self.alt)
 
     def as_image(self) -> ImageFile:
@@ -122,19 +133,19 @@ class PreviewCard(Gtk.Box):
         header.append(self.counter)
         self.append(header)
 
-        parts = [LANGUAGE_NAMES.get(language, language)]
+        parts = [language_name(language)]
         if original:
-            parts.append("your original text, not translated")
+            parts.append(_("your original text, not translated"))
         elif engine:
-            parts.append(f"translated with {engine}")
+            parts.append(_("translated with {engine}").format(engine=engine))
         if network.type == "automatic":
-            parts.append("posted automatically")
+            parts.append(_("posted automatically"))
             if image_count:
-                parts.append(plural(image_count, "image"))
+                parts.append(image_count_text(image_count))
         else:
-            parts.append("copy and paste by hand")
+            parts.append(_("copy and paste by hand"))
             if image_count:
-                parts.append("attach the images by hand")
+                parts.append(_("attach the images by hand"))
         self.append(Gtk.Label(label=" · ".join(parts), xalign=0, wrap=True,
                               css_classes=["caption", "dim-label"]))
         if note:   # e.g. Claude failed and the free translator was used
@@ -143,7 +154,7 @@ class PreviewCard(Gtk.Box):
 
         # Translated text: editable, in case you want to tweak it before posting
         self.buffer = Gtk.TextBuffer(text=text)
-        self.buffer.connect("changed", lambda *_: self.update_counter())
+        self.buffer.connect("changed", lambda *_args: self.update_counter())
         view = Gtk.TextView(buffer=self.buffer, wrap_mode=Gtk.WrapMode.WORD_CHAR,
                             top_margin=8, bottom_margin=8, left_margin=8, right_margin=8)
         self.append(Gtk.Frame(child=view))
@@ -157,7 +168,7 @@ class PreviewCard(Gtk.Box):
         self.status = Gtk.Label(xalign=0, hexpand=True, wrap=True, use_markup=True)
         footer.append(self.status)
         if network.type == "manual":
-            copy = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text="Copy text",
+            copy = Gtk.Button(icon_name="edit-copy-symbolic", tooltip_text=_("Copy text"),
                               css_classes=["flat"])
             copy.connect("clicked", self.copy)
             footer.append(copy)
@@ -178,8 +189,10 @@ class PreviewCard(Gtk.Box):
         self.counter.set_label(f"{n} / {self.network.limit}")
         if self.over_limit():
             self.counter.add_css_class("error")
-            self.warning.set_label(f"⚠ {plural(n - self.network.limit, 'character')} over the "
-                                   "limit. Shorten it before posting.")
+            over = n - self.network.limit
+            self.warning.set_label("⚠ " + ngettext(
+                "{n} character over the limit. Shorten it before posting.",
+                "{n} characters over the limit. Shorten it before posting.", over).format(n=over))
             self.warning.set_visible(True)
         else:
             self.counter.remove_css_class("error")
@@ -187,7 +200,8 @@ class PreviewCard(Gtk.Box):
 
     def copy(self, _button):
         self.get_clipboard().set(self.text)
-        self.get_root().show_toast(f"{network_name(self.network.name)} text copied")
+        self.get_root().show_toast(
+            _("{network} text copied").format(network=network_name(self.network.name)))
 
 
 class Window(Adw.ApplicationWindow):
@@ -217,9 +231,9 @@ class Window(Adw.ApplicationWindow):
             child=Adw.Clamp(maximum_size=700, child=box)))
 
         # ── 1. The post ──
-        post_group = Adw.PreferencesGroup(title="Your post",
-                                          description="Write it in Spanish or English")
-        self.post_counter = Gtk.Label(css_classes=["caption", "numeric"], label="0 characters")
+        post_group = Adw.PreferencesGroup(title=_("Your post"),
+                                          description=_("Write it in any language"))
+        self.post_counter = Gtk.Label(css_classes=["caption", "numeric"])
         post_group.set_header_suffix(self.post_counter)
         self.post_buffer = Gtk.TextBuffer()
         self.post_buffer.connect("changed", self.update_warnings)
@@ -234,12 +248,12 @@ class Window(Adw.ApplicationWindow):
 
         # ── 2. Images ──
         image_group = Adw.PreferencesGroup(
-            title="Images",
-            description="Optional. You can drag them here. Their metadata (such as GPS "
-                        "location) is removed before uploading.")
+            title=_("Images"),
+            description=_("Optional. You can drag them here. Their metadata (such as GPS "
+                          "location) is removed before uploading."))
         add_button = Gtk.Button(css_classes=["flat"], valign=Gtk.Align.CENTER,
                                 child=Adw.ButtonContent(icon_name="insert-image-symbolic",
-                                                        label="Add"))
+                                                        label=_("Add")))
         add_button.connect("clicked", self.choose_images)
         image_group.set_header_suffix(add_button)
         self.image_box = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE,
@@ -254,40 +268,42 @@ class Window(Adw.ApplicationWindow):
         image_group.add_controller(drop_target)
 
         # ── 3. Networks and language ──
-        self.network_group = Adw.PreferencesGroup(title="Networks")
+        self.network_group = Adw.PreferencesGroup(title=_("Networks"))
         box.append(self.network_group)
 
-        options = Adw.PreferencesGroup(title="Language")
+        options = Adw.PreferencesGroup(title=_("Language"))
         self.engines = list(ENGINES)                  # claude, free
-        self.engine_combo = Adw.ComboRow(title="Translate with",
-                                         model=Gtk.StringList.new(list(ENGINES.values())))
+        self.engine_combo = Adw.ComboRow(
+            title=_("Translate with"),
+            model=Gtk.StringList.new([_(label) for label in ENGINES.values()]))
         self.engine_combo.connect("notify::selected", self.update_engine)
         options.add(self.engine_combo)
-        self.fallback = Adw.SwitchRow(title="If Claude fails, use the free translator",
-                                      subtitle="For example, when your Claude API account "
-                                               "has no credit")
+        self.fallback = Adw.SwitchRow(title=_("If Claude fails, use the free translator"),
+                                      subtitle=_("For example, when your Claude API account "
+                                                 "has no credit"))
         options.add(self.fallback)
         self.codes = list(LANGUAGE_NAMES)             # es, en, ru, zh...
         self.languages = [None] + self.codes
         self.language_combo = Adw.ComboRow(
-            title="Translation language",
-            model=Gtk.StringList.new(["Each network's default"] + list(LANGUAGE_NAMES.values())))
+            title=_("Translation language"),
+            model=Gtk.StringList.new([_("Each network's default")]
+                                     + [language_name(c) for c in self.codes]))
         options.add(self.language_combo)
 
         # The free translators need to know the post's language. It's also used by the
         # option to save money: if the post is already in a network's language, it isn't translated.
         self.post_language_combo = Adw.ComboRow(
-            title="Language your post is written in",
-            model=Gtk.StringList.new(list(LANGUAGE_NAMES.values())))
+            title=_("Language your post is written in"),
+            model=Gtk.StringList.new([language_name(c) for c in self.codes]))
         self.post_language_combo.set_selected(self.codes.index("en"))
         self.post_language_combo.connect("notify::selected", self.update_no_translate)
-        self.no_translate = Adw.SwitchRow(title="Don't translate if already in that language")
+        self.no_translate = Adw.SwitchRow(title=_("Don't translate if already in that language"))
         self.no_translate.connect("notify::active", self.update_no_translate)
         options.add(self.post_language_combo)
         options.add(self.no_translate)
         box.append(options)
 
-        self.translate_button = Gtk.Button(label="Translate and preview",
+        self.translate_button = Gtk.Button(label=_("Translate and preview"),
                                            halign=Gtk.Align.CENTER,
                                            css_classes=["pill", "suggested-action"])
         self.translate_button.connect("clicked", self.translate)
@@ -296,14 +312,14 @@ class Window(Adw.ApplicationWindow):
         # ── 4. Preview (hidden until we translate) ──
         self.preview_section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                                        visible=False)
-        self.preview_section.append(Gtk.Label(label="Preview", xalign=0,
+        self.preview_section.append(Gtk.Label(label=_("Preview"), xalign=0,
                                               css_classes=["title-4"]))
         self.preview_section.append(Gtk.Label(
-            label="You can edit any text before posting.",
+            label=_("You can edit any text before posting."),
             xalign=0, css_classes=["dim-label"]))
         self.card_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.preview_section.append(self.card_list)
-        self.post_button = Gtk.Button(label="Post", halign=Gtk.Align.CENTER,
+        self.post_button = Gtk.Button(label=_("Post"), halign=Gtk.Align.CENTER,
                                       css_classes=["pill", "suggested-action"])
         self.post_button.connect("clicked", self.confirm_post)
         self.preview_section.append(self.post_button)
@@ -325,13 +341,15 @@ class Window(Adw.ApplicationWindow):
 
         for name, network in self.config.networks.items():
             row = Adw.SwitchRow(title=network_name(name))
-            language = LANGUAGE_NAMES.get(network.language, network.language)
+            language = language_name(network.language)
             if network.type == "automatic" and name not in PUBLISHERS:
-                row.set_subtitle(f"{language} · coming soon")
+                row.set_subtitle(f"{language} · " + _("coming soon"))
                 row.set_sensitive(False)
             else:
-                mode = "automatic" if network.type == "automatic" else "manual (copy and paste)"
-                row.set_subtitle(f"{language} · {mode} · up to {network.limit} characters")
+                mode = (_("automatic") if network.type == "automatic"
+                        else _("manual (copy and paste)"))
+                limit = _("up to {n} characters").format(n=network.limit)
+                row.set_subtitle(f"{language} · {mode} · {limit}")
                 row.set_active(network.enabled)
                 row.connect("notify::active", self.update_warnings)
                 self.switches[name] = row
@@ -356,7 +374,7 @@ class Window(Adw.ApplicationWindow):
 
     def show_error(self, title, message):
         dialog = Adw.AlertDialog(heading=title, body=str(message))
-        dialog.add_response("close", "Close")
+        dialog.add_response("close", _("Close"))
         dialog.present(self)
 
     def busy(self, yes: bool):
@@ -377,25 +395,25 @@ class Window(Adw.ApplicationWindow):
         return [t.as_image() for t in self.thumbnails]
 
     # ── Live counter and warnings ──────────────────────────────
-    def update_warnings(self, *_):
+    def update_warnings(self, *_args):
         n = len(self.post_text())
         networks = self.chosen_networks()
         warnings = []
 
         if networks:
             shortest = min(networks, key=lambda net: net.limit)
-            self.post_counter.set_label(f"{n} / {shortest.limit} characters")
-            self.post_counter.set_tooltip_text(
-                "Limits: " + ", ".join(f"{network_name(net.name)} {net.limit}"
-                                       for net in networks))
+            self.post_counter.set_label(_("{n} / {limit} characters").format(
+                n=n, limit=shortest.limit))
+            self.post_counter.set_tooltip_text(_("Limits: {list}").format(
+                list=", ".join(f"{network_name(net.name)} {net.limit}" for net in networks)))
             over = [net for net in networks if n > net.limit]
             if over:
                 detail = ", ".join(f"{network_name(net.name)} ({net.limit})" for net in over)
-                warnings.append(f"Your text is over the limit for {detail}. Claude will try to "
-                                "shorten it when translating (the free translator won't); "
-                                "check the preview.")
+                warnings.append(_("Your text is over the limit for {networks}. Claude will try "
+                                  "to shorten it when translating (the free translator "
+                                  "won't); check the preview.").format(networks=detail))
         else:
-            self.post_counter.set_label(f"{n} characters")
+            self.post_counter.set_label(ngettext("{n} character", "{n} characters", n).format(n=n))
             over = []
 
         if over:
@@ -407,21 +425,21 @@ class Window(Adw.ApplicationWindow):
         too_many = [net for net in networks
                     if net.type == "automatic" and image_count > MAX_IMAGES.get(net.name, 4)]
         if too_many:
-            detail = ", ".join(f"{network_name(net.name)} (max. {MAX_IMAGES[net.name]})"
-                               for net in too_many)
-            warnings.append(f"Too many images for {detail}. Remove some before posting.")
+            detail = ", ".join(max_images_text(net) for net in too_many)
+            warnings.append(_("Too many images for {networks}. Remove some before posting.")
+                            .format(networks=detail))
 
         self.post_warning.set_label("\n".join(f"⚠ {w}" for w in warnings))
         self.post_warning.set_visible(bool(warnings))
 
     # ── Images ─────────────────────────────────────────────────
     def choose_images(self, _button):
-        image_filter = Gtk.FileFilter(name="Images (JPG, PNG, WebP, GIF)")
+        image_filter = Gtk.FileFilter(name=_("Images (JPG, PNG, WebP, GIF)"))
         for mime in ("image/jpeg", "image/png", "image/webp", "image/gif"):
             image_filter.add_mime_type(mime)
         filters = Gio.ListStore.new(Gtk.FileFilter)
         filters.append(image_filter)
-        dialog = Gtk.FileDialog(title="Choose images", filters=filters,
+        dialog = Gtk.FileDialog(title=_("Choose images"), filters=filters,
                                 default_filter=image_filter)
         dialog.open_multiple(self, None, self.images_chosen)
 
@@ -441,16 +459,18 @@ class Window(Adw.ApplicationWindow):
     def add_image(self, file: Gio.File):
         path_text = file.get_path()
         if not path_text:
-            self.show_toast("Only local files can be attached")
+            self.show_toast(_("Only local files can be attached"))
             return
         path = Path(path_text)
         if path.suffix.lower() not in EXTENSIONS:
-            self.show_toast(f"{path.name}: unsupported format (use JPG, PNG, WebP or GIF)")
+            self.show_toast(_("{name}: unsupported format (use JPG, PNG, WebP or GIF)").format(
+                name=path.name))
             return
         if any(t.path == path for t in self.thumbnails):
             return
         if len(self.thumbnails) >= MAX_TOTAL_IMAGES:
-            self.show_toast(f"Maximum {MAX_TOTAL_IMAGES} images")
+            self.show_toast(ngettext("Maximum {n} image", "Maximum {n} images", MAX_TOTAL_IMAGES)
+                            .format(n=MAX_TOTAL_IMAGES))
             return
         try:
             check(path)
@@ -483,23 +503,23 @@ class Window(Adw.ApplicationWindow):
     def engine(self):
         return self.engines[self.engine_combo.get_selected()]
 
-    def update_engine(self, *_):
+    def update_engine(self, *_args):
         self.fallback.set_visible(self.engine() == "claude")
         self.update_no_translate()
 
-    def update_no_translate(self, *_):
-        name = LANGUAGE_NAMES[self.source_language()]
+    def update_no_translate(self, *_args):
+        name = language_name(self.source_language())
         free = self.engine() == "free"
         # The free translators never "translate" a text into its own language.
         self.no_translate.set_sensitive(not free)
         if free:
-            self.no_translate.set_subtitle(f"With the free translator, networks in {name} "
-                                           "always use your text as is")
+            self.no_translate.set_subtitle(_("With the free translator, networks in {language} "
+                                             "always use your text as is").format(language=name))
         elif self.no_translate.get_active():
-            self.no_translate.set_subtitle(f"Networks in {name} will use your text as is, "
-                                           "without calling Claude (free)")
+            self.no_translate.set_subtitle(_("Networks in {language} will use your text as is, "
+                                             "without calling Claude (free)").format(language=name))
         else:
-            self.no_translate.set_subtitle("Claude adapts the text for every network")
+            self.no_translate.set_subtitle(_("Claude adapts the text for every network"))
 
     # ── Step 1: translate ──────────────────────────────────────
     def translate(self, _button):
@@ -510,10 +530,10 @@ class Window(Adw.ApplicationWindow):
         # Networks in this language use the text as is (always, with the free translator).
         post_language = source if engine == "free" else self.post_language()
         if not text:
-            self.show_toast("Write your post first")
+            self.show_toast(_("Write your post first"))
             return
         if not networks:
-            self.show_toast("Choose at least one network")
+            self.show_toast(_("Choose at least one network"))
             return
 
         # For each network: (network, language, does it need translating?)
@@ -527,7 +547,7 @@ class Window(Adw.ApplicationWindow):
             try:
                 secret("ANTHROPIC_API_KEY")
             except ConfigError as e:
-                self.show_error("Claude API key missing", e)
+                self.show_error(_("Claude API key missing"), e)
                 return
 
         model, keep = self.config.model, self.config.keep
@@ -548,14 +568,14 @@ class Window(Adw.ApplicationWindow):
                 return list(pool.map(one, plan))
 
         self.busy(True)
-        self.translate_button.set_label("Translating…" if needs_translation else "Preparing…")
+        self.translate_button.set_label(_("Translating…") if needs_translation else _("Preparing…"))
         in_background(work, self.translation_done)
 
     def translation_done(self, translations, error):
         self.busy(False)
-        self.translate_button.set_label("Translate again")
+        self.translate_button.set_label(_("Translate again"))
         if error:
-            self.show_error("Couldn't translate", error)
+            self.show_error(_("Couldn't translate"), error)
             return
         while (child := self.card_list.get_first_child()):
             self.card_list.remove(child)
@@ -566,10 +586,10 @@ class Window(Adw.ApplicationWindow):
             self.card_list.append(Gtk.Frame(child=card, css_classes=["view"]))
             self.cards.append(card)
         if any(t[5] for t in translations):
-            self.show_toast("Claude didn't work, so the free translator was used")
+            self.show_toast(_("Claude didn't work, so the free translator was used"))
 
         any_automatic = any(c.network.type == "automatic" for c in self.cards)
-        self.post_button.set_label("Post" if any_automatic else "Save texts")
+        self.post_button.set_label(_("Post") if any_automatic else _("Save texts"))
         self.preview_section.set_visible(True)
 
     # ── Step 2: confirm and post ───────────────────────────────
@@ -581,30 +601,38 @@ class Window(Adw.ApplicationWindow):
 
         too_long = [network_name(c.network.name) for c in automatic if c.over_limit()]
         if too_long:
-            self.show_error("Text too long",
-                            f"Shorten it before posting to: {', '.join(too_long)}.")
+            self.show_error(_("Text too long"),
+                            _("Shorten it before posting to: {networks}.").format(
+                                networks=", ".join(too_long)))
             return
-        too_many = [f"{network_name(c.network.name)} (max. {MAX_IMAGES[c.network.name]})"
+        too_many = [max_images_text(c.network)
                     for c in automatic if image_count > MAX_IMAGES.get(c.network.name, 4)]
         if too_many:
-            self.show_error("Too many images", f"Remove images for: {', '.join(too_many)}.")
+            self.show_error(_("Too many images"), _("Remove images for: {networks}.").format(
+                networks=", ".join(too_many)))
             return
 
         parts = []
         if automatic:
-            with_images = f" with {plural(image_count, 'image')}" if image_count else ""
-            parts.append("It will be posted" + with_images + " to: "
-                         + ", ".join(network_name(c.network.name) for c in automatic) + ".")
+            names = ", ".join(network_name(c.network.name) for c in automatic)
+            if image_count:
+                parts.append(ngettext("It will be posted with {n} image to: {networks}.",
+                                      "It will be posted with {n} images to: {networks}.",
+                                      image_count).format(n=image_count, networks=names))
+            else:
+                parts.append(_("It will be posted to: {networks}.").format(networks=names))
         if manual:
-            parts.append("Texts will be saved for: "
-                         + ", ".join(network_name(c.network.name) for c in manual) + ".")
+            parts.append(_("Texts will be saved for: {networks}.").format(
+                networks=", ".join(network_name(c.network.name) for c in manual)))
         no_alt = sum(1 for t in self.thumbnails if not t.alt.get_text().strip())
         if automatic and no_alt:
-            parts.append(f"\n{plural(no_alt, 'image')} without a description (alt).")
-        dialog = Adw.AlertDialog(heading="Post now?" if automatic else "Save the texts?",
+            parts.append("\n" + ngettext("{n} image without a description (alt).",
+                                          "{n} images without a description (alt).",
+                                          no_alt).format(n=no_alt))
+        dialog = Adw.AlertDialog(heading=_("Post now?") if automatic else _("Save the texts?"),
                                  body="\n".join(parts))
-        dialog.add_response("cancel", "Cancel")
-        dialog.add_response("yes", "Post" if automatic else "Save")
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("yes", _("Post") if automatic else _("Save"))
         dialog.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
         dialog.set_default_response("cancel")
         dialog.connect("response", lambda _d, r: r == "yes" and self.post(automatic, manual))
@@ -634,7 +662,7 @@ class Window(Adw.ApplicationWindow):
     def post_done(self, result, error):
         self.busy(False)
         if error:
-            self.show_error("Unexpected error", error)
+            self.show_error(_("Unexpected error"), error)
             return
         results, path = result
         failures = 0
@@ -644,17 +672,20 @@ class Window(Adw.ApplicationWindow):
                 card.status.set_markup(f'<span foreground="#e01b24">✖ {escape(err)}</span>')
             else:
                 card.posted = True
-                card.status.set_markup(f'✔ <a href="{escape(url)}">View post</a>')
+                card.status.set_markup(f'✔ <a href="{escape(url)}">{escape(_("View post"))}</a>')
         if path:
             for c in self.cards:
                 if c.network.type == "manual":
                     c.posted = True
-                    c.status.set_markup(f"Saved to <tt>{escape(str(path))}</tt>")
+                    c.status.set_markup(escape(_("Saved to {path}")).format(
+                        path=f"<tt>{escape(str(path))}</tt>"))
 
         if failures:
-            self.show_toast(f"{plural(failures, 'network')} failed; check the messages in red")
+            self.show_toast(ngettext("{n} network failed; check the messages in red",
+                                     "{n} networks failed; check the messages in red",
+                                     failures).format(n=failures))
         else:
-            self.show_toast("Done!")
+            self.show_toast(_("Done!"))
             # Avoids posting the same thing twice by accident.
             self.post_button.set_sensitive(False)
 

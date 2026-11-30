@@ -7,6 +7,8 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
+from polypost.i18n import _
+
 # Project root folder (the one that contains config.yaml and .env)
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -49,20 +51,22 @@ class Config:
 
 def load_config(path: Path = ROOT / "config.yaml") -> Config:
     if not path.exists():
-        raise ConfigError(f"Can't find {path}")
+        raise ConfigError(_("Can't find {path}").format(path=path))
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if data.get("translator", "claude") not in ("claude", "free"):
-        raise ConfigError("translator must be 'claude' or 'free' in config.yaml.")
+        raise ConfigError(_("translator must be 'claude' or 'free' in config.yaml."))
 
     networks = {}
     for name, n in (data.get("networks") or {}).items():
         language = str(n.get("language", "en"))
         if language not in LANGUAGES:
-            raise ConfigError(f"Unknown language '{language}' for network '{name}'. "
-                              f"Use one of: {', '.join(LANGUAGES)}")
+            raise ConfigError(_("Unknown language '{language}' for network '{network}'. "
+                                "Use one of: {codes}").format(
+                language=language, network=name, codes=", ".join(LANGUAGES)))
         kind = n.get("type", "automatic")
         if kind not in ("automatic", "manual"):
-            raise ConfigError(f"Network '{name}': type must be 'automatic' or 'manual'.")
+            raise ConfigError(_("Network '{network}': type must be 'automatic' or 'manual'.").format(
+                network=name))
         networks[name] = Network(
             name=name,
             enabled=bool(n.get("enabled", False)),
@@ -91,5 +95,6 @@ def secret(name: str) -> str:
     """Returns a value from .env, or explains clearly which one is missing."""
     value = os.environ.get(name, "").strip()
     if not value:
-        raise ConfigError(f"{name} is missing from the .env file (see .env.example and the README).")
+        raise ConfigError(_("{name} is missing from the .env file "
+                            "(see .env.example and the README).").format(name=name))
     return value

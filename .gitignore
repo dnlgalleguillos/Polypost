@@ -8,3 +8,6 @@ __pycache__/
 
 # Generated texts to copy by hand
 output/
+
+# Compiled interface translations (made by: python3 tools/i18n.py compile)
+locale/
