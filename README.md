@@ -422,6 +422,7 @@ polypost/
 po/
 └── polypost.pot    # template with every interface text (generated)
 tools/i18n.py       # extract / update / compile the translations
+tests/              # automatic tests (run: ./run-tests.sh)
 locale/             # compiled translations (.mo), created by install.sh
 ```
 
@@ -469,6 +470,23 @@ fill in the `msgstr` lines (in a text editor, **Poedit** or GNOME's
 run `compile`. To see it, add `POLYPOST_LANGUAGE=pt` to `.env` (or use a
 system in that language). Keep the `{names}` in braces exactly as they are: `compile`
 skips any translation where they don't match.
+
+### Tests
+
+The `tests/` folder checks Polypost automatically: config loading, image
+cleaning (metadata, size), link/name protection when translating, the fallback
+from Claude to the free translator, every network, the terminal flow and the
+interface-translation tools. Run them all with:
+
+```bash
+./run-tests.sh
+```
+
+It takes a few seconds and ends with `OK`, or shows which test failed and why.
+**Tests never use the internet and never post anything**: every network,
+Claude and the free translators are replaced by fakes, and the real `.env`
+isn't read. Run them after every change to the code. `./run-tests.sh -v`
+shows each test's name.
 
 ---
 
